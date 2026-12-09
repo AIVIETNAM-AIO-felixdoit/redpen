@@ -78,6 +78,8 @@ Write error_title, hint, explanation and praise in {language}. Plain-text maths 
 If the photo has no handwritten maths, set is_math = false."""
 
 DEFAULT_MODELS = "gemini-flash-latest,gemini-flash-lite-latest"
+META_BASE_URL = "https://api.meta.ai/v1"
+META_MODELS = "muse-ember-1.1,muse-spark-1.3"
 
 
 class RedPenError(Exception):
@@ -118,16 +120,54 @@ def _clean(result: dict) -> dict:
 
 
 def analyze(img: Image.Image, language: str = "English") -> tuple[dict, str]:
-    """Send the photo to Gemini. Returns (result, model name)."""
+    """Send the photo to the vision model. Returns (result, model name).
+
+    Uses Meta's Model API when MODEL_API_KEY is set, otherwise Google Gemini."""
+    img = prepare_image(img)
+    if os.environ.get("MODEL_API_KEY"):
+        return _analyze_meta(img, language)
+    return _analyze_gemini(img, language)
+
+
+def _models(default: str) -> list[str]:
+    return [m.strip() for m in os.environ.get("REDPEN_MODELS", default).split(",") if m.strip()]
+
+
+def _analyze_meta(img: Image.Image, language: str) -> tuple[dict, str]:
+    import openai
+
+    client = openai.OpenAI(base_url=os.environ.get("MODEL_API_BASE", META_BASE_URL),
+                           api_key=os.environ["MODEL_API_KEY"], timeout=90)
+    data_url = "data:image/jpeg;base64," + base64.b64encode(to_jpeg_bytes(img)).decode()
+    messages = [{"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": data_url, "detail": "high"}},
+        {"type": "text", "text": PROMPT.replace("{language}", language)},
+    ]}]
+    fmt = {"type": "json_schema", "json_schema": {"name": "redpen_marking", "schema": RESPONSE_SCHEMA}}
+    last_err = None
+    for model in _models(META_MODELS):  # fall back to the next model on quota / overload
+        try:
+            resp = client.chat.completions.create(model=model, messages=messages, response_format=fmt,
+                                                  temperature=0.2)
+            return _clean(json.loads(resp.choices[0].message.content)), model
+        except (openai.APIError, json.JSONDecodeError, TypeError) as e:
+            last_err = e
+    if isinstance(last_err, openai.RateLimitError):
+        raise RedPenError("The AI is busy right now (rate limit). Please try again in a minute.")
+    if isinstance(last_err, openai.AuthenticationError):
+        raise RedPenError("The server's AI key was rejected. Check MODEL_API_KEY.")
+    raise RedPenError(f"The AI could not read this photo right now ({type(last_err).__name__}).")
+
+
+def _analyze_gemini(img: Image.Image, language: str) -> tuple[dict, str]:
     from google import genai
     from google.genai import errors, types
 
     key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not key:
-        raise RedPenError("No Gemini API key is set. Add GEMINI_API_KEY to your .env file.")
+        raise RedPenError("No AI key is set. Add MODEL_API_KEY (Meta) or GEMINI_API_KEY to your .env file.")
     client = genai.Client(api_key=key)
-    img = prepare_image(img)
-    models = [m.strip() for m in os.environ.get("REDPEN_MODELS", DEFAULT_MODELS).split(",") if m.strip()]
+    models = _models(DEFAULT_MODELS)
     config = types.GenerateContentConfig(
         response_mime_type="application/json", response_json_schema=RESPONSE_SCHEMA, temperature=0.2
     )
@@ -259,8 +299,9 @@ def render_tracker_html(tracker: dict | None) -> str:
     if rows:
         k, v = rows[0]
         insight = (f'<div class="rp-insight"><b>Your most common slip: {ERROR_TYPES[k][0].lower()}</b> '
-                   f"({v} of {checked} pages). Tip: {ERROR_TYPES[k][1]}</div>")
+                   f"({v} of {checked} {'page' if checked == 1 else 'pages'}). Tip: {ERROR_TYPES[k][1]}</div>")
     else:
         insight = '<div class="rp-insight"><b>No slips so far.</b> Keep going!</div>'
-    return (f'<div class="rp-tracker"><div class="rp-stats"><span><b>{checked}</b> pages checked</span>'
+    return (f'<div class="rp-tracker"><div class="rp-stats"><span><b>{checked}</b> '
+            f'{"page" if checked == 1 else "pages"} checked</span>'
             f'<span><b>{t.get("clean", 0)}</b> with no mistakes</span></div>{insight}{bars}</div>')

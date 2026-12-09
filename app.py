@@ -1,5 +1,7 @@
 """RedPen: snap a photo of your handwritten maths, see the exact line where it went wrong."""
 
+from pathlib import Path
+
 import gradio as gr
 from dotenv import load_dotenv
 
@@ -8,8 +10,9 @@ import redpen_core as rp
 load_dotenv()
 
 CSS = """
-.rp-page{position:relative;width:100%;line-height:0}
-.rp-page img{width:100%;height:auto;border-radius:10px}
+.rp-wrap{text-align:center}
+.rp-page{position:relative;display:inline-block;line-height:0;max-width:100%}
+.rp-page img{max-width:100%;max-height:560px;width:auto;height:auto;border-radius:10px;display:block}
 .rp-page svg{position:absolute;inset:0;width:100%;height:100%}
 .rp-scan{fill:#fde68a;opacity:0;animation:rpScan .45s ease-out forwards}
 .rp-draw{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;
@@ -28,7 +31,9 @@ CSS = """
 #rp-title h1{font-size:2.4rem;margin-bottom:0}
 """
 
-HINT_LABELS = ["Give me a hint", "Explain the mistake", "Show the fix", "Show the fix"]
+EXAMPLES = [str(p) for p in sorted((Path(__file__).parent / "examples").glob("*.jpg"))]
+
+HINT_LABELS =["Give me a hint", "Explain the mistake", "Show the fix", "Show the fix"]
 
 
 def check(image, language, tracker):
@@ -41,7 +46,7 @@ def check(image, language, tracker):
     if not result.get("is_math"):
         raise gr.Error("I couldn't find handwritten maths in this photo. Try a clearer, closer shot.")
     tracker = rp.update_tracker(tracker, result)
-    marked = rp.render_marked_html(image, result)
+    marked = f'<div class="rp-wrap">{rp.render_marked_html(image, result)}</div>'
     if result["has_error"]:
         n = result["error_line"] + 1
         verdict = (f"### ✗ Line {n}: {result['error_title']}\n"
@@ -50,7 +55,7 @@ def check(image, language, tracker):
         verdict = f"### ✓ Every step checks out!\n👍 {result['praise']}"
     twin = f"**Try a twin problem:** {result['twin_problem']}"
     return (marked, verdict, result, 0, gr.update(value=HINT_LABELS[0], visible=result["has_error"]), "",
-            twin, gr.update(visible=True), "", tracker, rp.render_tracker_html(tracker), f"Checked with {model}")
+            twin, gr.update(visible=True), "", "", tracker, rp.render_tracker_html(tracker), f"Checked with {model}")
 
 
 def next_hint(result, level):
@@ -63,7 +68,7 @@ def next_hint(result, level):
     if level >= 3:
         shown.append(f"✏️ **Line {result['error_line'] + 1} should be:** `{result['corrected_line']}`  \n"
                      f"**Final answer:** `{result['correct_final_answer']}`")
-    return level, gr.update(value=HINT_LABELS[level]), "\n\n".join(shown)
+    return level, gr.update(value=HINT_LABELS[level], visible=level < 3), "\n\n".join(shown)
 
 
 def check_twin(answer, result):
@@ -83,9 +88,10 @@ with gr.Blocks(title="RedPen") as demo:
                 "— then helps you fix it yourself.**", elem_id="rp-title")
     with gr.Row():
         with gr.Column(scale=1):
-            image = gr.Image(type="pil", sources=["upload", "webcam", "clipboard"], label="Your handwritten work")
+            image = gr.Image(type="pil", sources=["upload", "webcam", "clipboard"], label="Your handwritten work", height=560)
             language = gr.Dropdown(rp.LANGUAGES, value="English", label="Explain in")
             btn = gr.Button("🖍️ Check my work", variant="primary", size="lg")
+            gr.Examples(examples=EXAMPLES, inputs=image, label="No homework at hand? Try a sample page")
             model_info = gr.Markdown()
         with gr.Column(scale=1):
             marked = gr.HTML('<div style="padding:40px;text-align:center;color:#6b7280">Your marked page appears here.</div>')
@@ -102,7 +108,7 @@ with gr.Blocks(title="RedPen") as demo:
         tracker_html = gr.HTML(rp.render_tracker_html(None))
 
     btn.click(check, [image, language, tracker],
-              [marked, verdict, result_state, hint_level, hint_btn, hints, twin_md, twin_box, twin_out,
+              [marked, verdict, result_state, hint_level, hint_btn, hints, twin_md, twin_box, twin_out, twin_in,
                tracker, tracker_html, model_info])
     hint_btn.click(next_hint, [result_state, hint_level], [hint_level, hint_btn, hints])
     twin_btn.click(check_twin, [twin_in, result_state], twin_out)
