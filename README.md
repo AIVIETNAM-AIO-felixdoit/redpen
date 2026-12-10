@@ -5,12 +5,14 @@
 **Snap a photo of your handwritten maths. RedPen circles the exact line where it went wrong, then helps you fix it yourself.**
 
 [![Live demo](https://img.shields.io/badge/demo-live%20on%20Render-DC2626)](https://redpen-zsg7.onrender.com)
+[![Demo video](https://img.shields.io/badge/video-YouTube-FF0000?logo=youtube&logoColor=white)](https://youtu.be/OoV0n2xd7LQ)
 [![AI](https://img.shields.io/badge/AI-Meta%20Model%20API%20(Muse)-0467DF?logo=meta&logoColor=white)](https://dev.meta.ai/docs)
 [![Gradio](https://img.shields.io/badge/UI-Gradio-F97316)](https://www.gradio.app/)
 [![Tests](https://img.shields.io/badge/tests-8%20passing-brightgreen)](tests/test_core.py)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 - 🌐 **[Live demo](https://redpen-zsg7.onrender.com)**: no sign-up, click a sample page and press "Check my work". It runs on Render's free plan, so the first visit after a quiet spell can take about a minute to wake up.
+- 🎬 **[Demo video](https://youtu.be/OoV0n2xd7LQ)**: 2 minutes, from a broken line of algebra to the mistake tracker
 - 🖍️ **[Run it yourself](#run-it-yourself)**: one pip install, one free key, then python app.py. Eight sample pages are built in if you have no homework at hand.
 - 📊 **[Evaluation](#evaluation)**: first wrong line found on 8/8 sample pages, with two different models
 - 🏁 Built during **Build Your First AI App 2026** (Yasir Insights, Devpost, December 2026). New project, started during the hackathon.
